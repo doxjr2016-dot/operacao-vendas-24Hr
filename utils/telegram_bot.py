@@ -40,3 +40,4 @@ if __name__ == "__main__":
         "O <b>@Vendas_24hr_bot</b> está pronto para entregar seus vídeos aprovados em qualidade original."
     )
     print("Mensagem de teste enviada com sucesso!")
+
