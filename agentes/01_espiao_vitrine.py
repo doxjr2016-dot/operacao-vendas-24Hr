@@ -49,7 +49,7 @@ def minerar_produto_campeao(titulos_existentes: list, loja_atual: str) -> dict:
       "termo_busca": "palavras chave curtas para url",
       "preco_estimado": "R$ 49,90",
       "gancho_viral": "Frase curta de 0 a 3 segundos que prende atenção no vídeo",
-      "copy_legenda": "Legenda curta persuasiva com hashtags e chamada para o link na bio"
+      "copy_legenda": "Legenda curta persuasiva com hashtags e chamada para o produto abaixo ou link na bio"
     }}
     """
 
@@ -104,7 +104,7 @@ def executar_esteira_completa():
             f"📊 <b>Auditoria QA:</b> {status_qa} (Nota: <b>{nota}/10</b>)\n"
             f"🏪 <b>Canal:</b> {canal['loja']} ({canal['conta']})\n\n"
             f"📝 <b>Legenda para Colar:</b>\n{produto['copy_legenda']}\n"
-            f"👉 Link na bio (Item <b>#{codigo_str}</b>)\n\n"
+            f"👉 Link na bio (Item <b>#{codigo_str}</b>) ou na sacolinha abaixo!\n\n"
             f"🌐 <b>Vitrine:</b> {LINK_VITRINE_PUBLICA}"
         )
         enviar_video_bruto(caminho_video, legenda_video)
