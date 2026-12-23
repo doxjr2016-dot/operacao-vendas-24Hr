@@ -1,12 +1,14 @@
 import os
+import sys
 import json
 from datetime import datetime
 from google import genai
 from google.genai import types
-import sys
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from utils.telegram_bot import enviar_mensagem
+from utils.telegram_bot import enviar_mensagem, enviar_video_bruto
+from agentes.cacador_editor import produzir_video_viral
+from agentes.analitico_qa import auditar_video
 
 API_KEY = os.environ.get("GEMINI_API_KEY", "").strip()
 CAMINHO_VITRINE = "docs/produtos.json"
@@ -46,7 +48,7 @@ def minerar_produto_campeao(titulos_existentes: list, loja_atual: str) -> dict:
       "titulo": "Nome comercial curto e atrativo do produto",
       "termo_busca": "palavras chave curtas para url",
       "preco_estimado": "R$ 49,90",
-      "gancho_viral": "Frase de 0 a 3 segundos que prende atenção no vídeo",
+      "gancho_viral": "Frase curta de 0 a 3 segundos que prende atenção no vídeo",
       "copy_legenda": "Legenda curta persuasiva com hashtags e chamada para o link na bio"
     }}
     """
@@ -61,7 +63,7 @@ def minerar_produto_campeao(titulos_existentes: list, loja_atual: str) -> dict:
     )
     return json.loads(resposta.text)
 
-def executar_mineracao():
+def executar_esteira_completa():
     vitrine = carregar_vitrine()
     proximo_num = len(vitrine) + 1
     codigo_str = f"{proximo_num:03d}"
@@ -69,10 +71,12 @@ def executar_mineracao():
     canal = CANAIS_ROTACAO[(proximo_num - 1) % len(CANAIS_ROTACAO)]
     titulos_ja_usados = [item["titulo"] for item in vitrine]
 
+    # 1. Mineração do produto
     produto = minerar_produto_campeao(titulos_ja_usados, canal["loja"])
     termo_url = produto["termo_busca"].strip().replace(" ", "+")
     link_destino = f"{canal['base_url']}{termo_url}"
 
+    # 2. Atualização da Vitrine Web
     novo_item = {
         "codigo": codigo_str,
         "titulo": produto["titulo"],
@@ -83,22 +87,37 @@ def executar_mineracao():
         "link": link_destino,
         "data": datetime.now().strftime("%d/%m/%Y")
     }
-
     vitrine.insert(0, novo_item)
     salvar_vitrine(vitrine)
 
-    aviso = (
-        f"🔥 <b>NOVO PRODUTO MINERADO (#{codigo_str})</b>\n\n"
-        f"📦 <b>Produto:</b> {produto['titulo']}\n"
-        f"🏪 <b>Loja / Conta:</b> {canal['loja']} — {canal['conta']}\n"
-        f"💰 <b>Faixa de Preço:</b> {produto['preco_estimado']}\n\n"
-        f"🎣 <b>Gancho (0-3s):</b> <i>\"{produto['gancho_viral']}\"</i>\n\n"
-        f"📝 <b>Legenda Pronta:</b>\n{produto['copy_legenda']}\n"
-        f"👉 Link na bio (Item <b>#{codigo_str}</b>)\n\n"
-        f"🌐 <b>Vitrine Atualizada:</b> {LINK_VITRINE_PUBLICA}"
-    )
-    enviar_mensagem(aviso)
-    print(f"Produto #{codigo_str} adicionado e enviado ao Telegram com sucesso!")
+    # 3. Produção e Edição do Vídeo
+    caminho_video = produzir_video_viral(produto, codigo_str)
+
+    # 4. Auditoria de Qualidade (QA) e Entrega no Telegram
+    if caminho_video and os.path.exists(caminho_video):
+        laudo = auditar_video(caminho_video, produto["titulo"], produto["gancho_viral"])
+        nota = laudo.get("nota", 0)
+        status_qa = "✅ APROVADO PELO QA" if laudo.get("aprovado") else "⚠️ REVISÃO RECOMENDADA"
+
+        legenda_video = (
+            f"🎬 <b>VÍDEO PRONTO — ITEM #{codigo_str}</b>\n"
+            f"📊 <b>Auditoria QA:</b> {status_qa} (Nota: <b>{nota}/10</b>)\n"
+            f"🏪 <b>Canal:</b> {canal['loja']} ({canal['conta']})\n\n"
+            f"📝 <b>Legenda para Colar:</b>\n{produto['copy_legenda']}\n"
+            f"👉 Link na bio (Item <b>#{codigo_str}</b>)\n\n"
+            f"🌐 <b>Vitrine:</b> {LINK_VITRINE_PUBLICA}"
+        )
+        enviar_video_bruto(caminho_video, legenda_video)
+    else:
+        aviso_sem_video = (
+            f"🔥 <b>NOVO PRODUTO NA VITRINE (#{codigo_str})</b>\n"
+            f"📦 <b>Produto:</b> {produto['titulo']}\n"
+            f"🏪 <b>Canal:</b> {canal['loja']} ({canal['conta']})\n"
+            f"⚠️ <i>Vídeo de referência não encontrado automaticamente nesta rodada.</i>\n\n"
+            f"📝 <b>Legenda Pronta:</b>\n{produto['copy_legenda']}\n"
+            f"🌐 <b>Vitrine:</b> {LINK_VITRINE_PUBLICA}"
+        )
+        enviar_mensagem(aviso_sem_video)
 
 if __name__ == "__main__":
-    executar_mineracao()
+    executar_esteira_completa()
