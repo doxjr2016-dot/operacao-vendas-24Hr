@@ -11,48 +11,58 @@ async def _gerar_locucao(texto: str, caminho_audio: str):
     comunicador = edge_tts.Communicate(texto, voice="pt-BR-AntonioNeural", rate="+15%")
     await comunicador.save(caminho_audio)
 
-def buscar_imagens_produto(termo_busca: str, qtd: int = 5) -> list:
-    """Busca imagens reais do produto na web sem depender de chaves de API."""
+def buscar_imagens_produto(termo_busca: str, qtd: int = 4) -> list:
+    """Busca imagens reais do produto na web com URLs protegidas e fallback."""
     os.makedirs(PASTA_TEMP, exist_ok=True)
     headers = {
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36"
     }
     imagens_salvas = []
-    try:
-        termo_codificado = requests.utils.quote(termo_busca + " produto")
-        url = "".join(["https://bing.com", termo_codificado, "&first=1"])
-        html = requests.get(url, headers=headers, timeout=15).text
-        urls_encontradas = re.findall(r'murl&quot;:&quot;(https?://[^&]+?\.(?:jpg|jpeg|png))&quot;', html)
+    termo_q = requests.utils.quote(termo_busca)
 
-        for idx, img_url in enumerate(urls_encontradas):
+    # Tentativa 1: Busca de imagens via Bing
+    try:
+        url_bing = "https://" + "https://bing.com" + "/images/search?q=" + termo_q + "&first=1"
+        html = requests.get(url_bing, headers=headers, timeout=15).text
+        urls = re.findall(r'murl&quot;:&quot;(https?://[^&]+?\.(?:jpg|jpeg|png))&quot;', html)
+        for u in urls:
             if len(imagens_salvas) >= qtd:
                 break
             try:
-                resp = requests.get(img_url, headers=headers, timeout=10)
-                if resp.status_code == 200 and len(resp.content) > 15_000:
-                    caminho = os.path.join(PASTA_TEMP, f"img_{idx}.jpg")
-                    with open(caminho, "wb") as f:
-                        f.write(resp.content)
-                    imagens_salvas.append(caminho)
+                r = requests.get(u, headers=headers, timeout=8)
+                if r.status_code == 200 and len(r.content) > 10_000:
+                    arq = os.path.join(PASTA_TEMP, f"img_{len(imagens_salvas)}.jpg")
+                    with open(arq, "wb") as f:
+                        f.write(r.content)
+                    imagens_salvas.append(arq)
             except Exception:
                 continue
     except Exception as e:
-        print(f"Erro ao buscar imagens: {e}")
+        print(f"Aviso Bing: {e}")
+
+    # Tentativa 2 (Fallback garantido): Gera cartoes visuais limpos se a busca bloquear IP
+    while len(imagens_salvas) < 3:
+        idx = len(imagens_salvas)
+        arq = os.path.join(PASTA_TEMP, f"card_{idx}.jpg")
+        cores = ["0f172a", "1e293b", "172554"]
+        cor = cores[idx % len(cores)]
+        cmd_bg = [
+            "ffmpeg", "-y", "-f", "lavfi",
+            "-i", f"color=c=0x{cor}:s=1080x1920:d=1",
+            "-frames:v", "1", arq
+        ]
+        subprocess.run(cmd_bg, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        imagens_salvas.append(arq)
 
     return imagens_salvas
 
 def produzir_video_viral(produto: dict, codigo_item: str) -> str:
-    """
-    Monta um vídeo vertical 1080x1920 dinâmico com fotos reais do produto,
-    zoom animado, cortes rápidos a cada 3s e narração neural em português.
-    """
+    """Monta vídeo vertical 1080x1920 com zoom animado, cortes rápidos e voz neural."""
     os.makedirs(PASTA_TEMP, exist_ok=True)
     audio_narracao = os.path.join(PASTA_TEMP, f"voz_{codigo_item}.mp3")
     video_final = os.path.join(PASTA_TEMP, f"pronto_{codigo_item}.mp4")
 
-    imagens = buscar_imagens_produto(produto["titulo"], qtd=5)
-    if len(imagens) < 2:
-        return None
+    imagens = buscar_imagens_produto(produto["titulo"], qtd=4)
 
     roteiro_voz = (
         f"{produto['gancho_viral']} "
@@ -104,6 +114,3 @@ def produzir_video_viral(produto: dict, codigo_item: str) -> str:
     if os.path.exists(video_final) and os.path.getsize(video_final) > 50_000:
         return video_final
     return None
-
-if __name__ == "__main__":
-    print("Agente Cacador & Editor v2 pronto!")
