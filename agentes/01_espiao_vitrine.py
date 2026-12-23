@@ -1,0 +1,104 @@
+import os
+import json
+from datetime import datetime
+from google import genai
+from google.genai import types
+import sys
+
+sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from utils.telegram_bot import enviar_mensagem
+
+API_KEY = os.environ.get("GEMINI_API_KEY", "").strip()
+CAMINHO_VITRINE = "docs/produtos.json"
+LINK_VITRINE_PUBLICA = "https://github.io"
+
+CANAIS_ROTACAO = [
+    {"loja": "Shopee", "conta": "Principal", "base_url": "https://shopee.com.br"},
+    {"loja": "Mercado Livre", "conta": "Conta 1 (Pessoal)", "base_url": "https://mercadolivre.com.br"},
+    {"loja": "Mercado Livre", "conta": "Conta 2 (Noiva)", "base_url": "https://mercadolivre.com.br"},
+    {"loja": "Mercado Livre", "conta": "Conta 3 (Empresa)", "base_url": "https://mercadolivre.com.br"},
+    {"loja": "Amazon", "conta": "Associados", "base_url": "https://amazon.com.br"}
+]
+
+def carregar_vitrine():
+    if not os.path.exists(CAMINHO_VITRINE):
+        return []
+    with open(CAMINHO_VITRINE, "r", encoding="utf-8") as f:
+        return json.load(f)
+
+def salvar_vitrine(lista):
+    with open(CAMINHO_VITRINE, "w", encoding="utf-8") as f:
+        json.dump(lista, f, ensure_ascii=False, indent=2)
+
+def minerar_produto_campeao(titulos_existentes: list) -> dict:
+    if not API_KEY:
+        raise ValueError("GEMINI_API_KEY nao configurada nos Secrets.")
+
+    client = genai.Client(api_key=API_KEY)
+    prompt = f"""
+    Você é um Agente Espião de E-commerce especialista em produtos virais de compra por impulso no Brasil (TikTok Shop, Shopee, Mercado Livre e Amazon).
+    Escolha 1 produto real que está atualmente em alta nas redes sociais (ex: gadgets de cozinha, casa inteligente, iluminação LED, beleza, acessórios de celular ou organização) na faixa de R$ 25 a R$ 130.
+    NÃO repita nenhum destes produtos já cadastrados: {titulos_existentes}.
+
+    Responda EXCLUSIVAMENTE em JSON válido neste formato:
+    {{
+      "titulo": "Nome comercial curto e atrativo do produto",
+      "termo_busca": "palavras chave curtas para url",
+      "preco_estimado": "R$ 49,90",
+      "gancho_viral": "Frase de 0 a 3 segundos que prende atenção no vídeo",
+      "copy_legenda": "Legenda curta persuasiva com hashtags e chamada para o link na bio"
+    }}
+    """
+
+    resposta = client.models.generate_content(
+        model="gemini-2.5-flash",
+        contents=prompt,
+        config=types.GenerateContentConfig(
+            response_mime_type="application/json",
+            temperature=0.7
+        )
+    )
+    return json.loads(resposta.text)
+
+def executar_mineracao():
+    vitrine = carregar_vitrine()
+    proximo_num = len(vitrine) + 1
+    codigo_str = f"{proximo_num:03d}"
+
+    # Rotacao segura entre Shopee, as 3 contas do Mercado Livre e Amazon
+    canal = CANAIS_ROTACAO[(proximo_num - 1) % len(CANAIS_ROTACAO)]
+    titulos_ja_usados = [item["titulo"] for item in vitrine]
+
+    produto = minerar_produto_campeao(titulos_ja_usados)
+    termo_url = produto["termo_busca"].strip().replace(" ", "+")
+    link_destino = f"{canal['base_url']}{termo_url}"
+
+    novo_item = {
+        "codigo": codigo_str,
+        "titulo": produto["titulo"],
+        "loja": canal["loja"],
+        "conta_afiliado": canal["conta"],
+        "preco": produto["preco_estimado"],
+        "imagem": "https://placehold.co" + codigo_str,
+        "link": link_destino,
+        "data": datetime.now().strftime("%d/%m/%Y")
+    }
+
+    vitrine.insert(0, novo_item)
+    salvar_vitrine(vitrine)
+
+    aviso = (
+        f"🔥 <b>NOVO PRODUTO MINERADO (#{codigo_str})</b>\n\n"
+        f"📦 <b>Produto:</b> {produto['titulo']}\n"
+        f"🏪 <b>Loja / Conta:</b> {canal['loja']} — {canal['conta']}\n"
+        f"💰 <b>Faixa de Preço:</b> {produto['preco_estimado']}\n\n"
+        f"🎣 <b>Gancho (0-3s):</b> <i>\"{produto['gancho_viral']}\"</i>\n\n"
+        f"📝 <b>Legenda Pronta:</b>\n{produto['copy_legenda']}\n"
+        f"👉 Link na bio (Item <b>#{codigo_str}</b>)\n\n"
+        f"🌐 <b>Vitrine Atualizada:</b> {LINK_VITRINE_PUBLICA}"
+    )
+    enviar_mensagem(aviso)
+    print(f"Produto #{codigo_str} adicionado e enviado ao Telegram com sucesso!")
+
+if __name__ == "__main__":
+    executar_mineracao()
