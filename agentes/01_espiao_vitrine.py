@@ -15,11 +15,11 @@ CAMINHO_VITRINE = "docs/produtos.json"
 LINK_VITRINE_PUBLICA = "https://" + "doxjr2016-dot.github.io" + "/operacao-vendas-24Hr/"
 
 CANAIS_ROTACAO = [
-    {"loja": "Shopee", "conta": "Principal", "base_url": "https://" + "shopee.com.br" + "/search?keyword="},
-    {"loja": "Mercado Livre", "conta": "Conta 1 (Pessoal)", "base_url": "https://" + "https://mercadolivre.com.br" + "/"},
-    {"loja": "Mercado Livre", "conta": "Conta 2 (Noiva)", "base_url": "https://" + "https://mercadolivre.com.br" + "/"},
-    {"loja": "Mercado Livre", "conta": "Conta 3 (Empresa)", "base_url": "https://" + "https://mercadolivre.com.br" + "/"},
-    {"loja": "Amazon", "conta": "Associados", "base_url": "https://" + "www.amazon.com.br" + "/s?k="}
+    {"loja": "Shopee", "conta": "Principal", "base_url": "https://shopee.com.br"},
+    {"loja": "Mercado Livre", "conta": "Conta 1 (Pessoal)", "base_url": "https://mercadolivre.com.br"},
+    {"loja": "Mercado Livre", "conta": "Conta 2 (Noiva)", "base_url": "https://mercadolivre.com.br"},
+    {"loja": "Mercado Livre", "conta": "Conta 3 (Empresa)", "base_url": "https://mercadolivre.com.br"},
+    {"loja": "Amazon", "conta": "Associados", "base_url": "https://amazon.com.br"}
 ]
 
 def carregar_vitrine():
