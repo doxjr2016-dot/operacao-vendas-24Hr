@@ -49,7 +49,7 @@ def auditar_video(caminho_video: str, nome_produto: str, referencia_mercado: str
     """
 
     resposta = client.models.generate_content(
-        model="gemini-2.5-flash",
+        model="gemini-3.5-flash-lite",
         contents=[arquivo_video, prompt_auditoria],
         config=types.GenerateContentConfig(
             response_mime_type="application/json",
