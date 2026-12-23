@@ -1,6 +1,7 @@
 import os
 import sys
 import json
+import time
 from datetime import datetime
 from google import genai
 from google.genai import types
@@ -12,7 +13,7 @@ from agentes.analitico_qa import auditar_video
 
 API_KEY = os.environ.get("GEMINI_API_KEY", "").strip()
 CAMINHO_VITRINE = "docs/produtos.json"
-LINK_VITRINE_PUBLICA = "https://" + "doxjr2016-dot.github.io" + "/operacao-vendas-24Hr/"
+LINK_VITRINE_PUBLICA = "https://github.io"
 
 CANAIS_ROTACAO = [
     {"loja": "Shopee", "conta": "Principal", "base_url": "https://shopee.com.br"},
@@ -53,15 +54,26 @@ def minerar_produto_campeao(titulos_existentes: list, loja_atual: str) -> dict:
     }}
     """
 
-    resposta = client.models.generate_content(
-        model="gemini-3.5-flash-lite",
-        contents=prompt,
-        config=types.GenerateContentConfig(
-            response_mime_type="application/json",
-            temperature=0.7
-        )
-    )
-    return json.loads(resposta.text)
+    modelos = ["gemini-3.5-flash-lite", "gemini-2.5-flash-lite", "gemini-2.0-flash"]
+    ultimo_erro = None
+
+    for modelo in modelos:
+        for tentativa in range(2):
+            try:
+                resposta = client.models.generate_content(
+                    model=modelo,
+                    contents=prompt,
+                    config=types.GenerateContentConfig(
+                        response_mime_type="application/json",
+                        temperature=0.7
+                    )
+                )
+                return json.loads(resposta.text)
+            except Exception as e:
+                ultimo_erro = e
+                time.sleep(5)
+
+    raise ultimo_erro
 
 def executar_esteira_completa():
     vitrine = carregar_vitrine()
@@ -81,7 +93,7 @@ def executar_esteira_completa():
         "loja": canal["loja"],
         "conta_afiliado": canal["conta"],
         "preco": produto["preco_estimado"],
-        "imagem": "https://" + "placehold.co" + f"/500x500/1e293b/38bdf8?text=Item+%23{codigo_str}",
+        "imagem": f"https://placehold.co{codigo_str}",
         "link": link_destino,
         "data": datetime.now().strftime("%d/%m/%Y")
     }
