@@ -22,7 +22,7 @@ def buscar_imagens_produto(termo_busca: str, qtd: int = 4) -> list:
 
     # Tentativa 1: Busca de imagens via Bing
     try:
-        url_bing = "https://" + "https://bing.com" + "/images/search?q=" + termo_q + "&first=1"
+                url_bing = f"https://bing.com{termo_q}&first=1"
         html = requests.get(url_bing, headers=headers, timeout=15).text
         urls = re.findall(r'murl&quot;:&quot;(https?://[^&]+?\.(?:jpg|jpeg|png))&quot;', html)
         for u in urls:
