@@ -3,7 +3,7 @@ import requests
 
 TOKEN = os.environ.get("TELEGRAM_TOKEN", "").strip()
 CHAT_ID = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
-BASE_URL = "https://telegram.org" + TOKEN
+BASE_URL = "".join(["https://api.", "telegram.org/bot", TOKEN])
 
 def enviar_mensagem(texto: str):
     if not TOKEN or not CHAT_ID:
