@@ -30,15 +30,16 @@ def salvar_vitrine(lista):
     with open(CAMINHO_VITRINE, "w", encoding="utf-8") as f:
         json.dump(lista, f, ensure_ascii=False, indent=2)
 
-def minerar_produto_campeao(titulos_existentes: list) -> dict:
+def minerar_produto_campeao(titulos_existentes: list, loja_atual: str) -> dict:
     if not API_KEY:
         raise ValueError("GEMINI_API_KEY nao configurada nos Secrets.")
 
     client = genai.Client(api_key=API_KEY)
     prompt = f"""
-    Você é um Agente Espião de E-commerce especialista em produtos virais de compra por impulso no Brasil (TikTok Shop, Shopee, Mercado Livre e Amazon).
-    Escolha 1 produto real que está atualmente em alta nas redes sociais (ex: gadgets de cozinha, casa inteligente, iluminação LED, beleza, acessórios de celular ou organização) na faixa de R$ 25 a R$ 130.
+    Você é um Agente Espião de E-commerce especialista em produtos virais de compra por impulso no Brasil.
+    Escolha 1 produto real que está atualmente em alta nas redes sociais (gadgets de cozinha, casa inteligente, iluminação LED, beleza, acessórios de celular ou organização) na faixa de R$ 25 a R$ 130.
     NÃO repita nenhum destes produtos já cadastrados: {titulos_existentes}.
+    A loja desta oferta é: {loja_atual}. Use hashtags compatíveis APENAS com {loja_atual} (nunca cite outra loja).
 
     Responda EXCLUSIVAMENTE em JSON válido neste formato:
     {{
@@ -68,7 +69,7 @@ def executar_mineracao():
     canal = CANAIS_ROTACAO[(proximo_num - 1) % len(CANAIS_ROTACAO)]
     titulos_ja_usados = [item["titulo"] for item in vitrine]
 
-    produto = minerar_produto_campeao(titulos_ja_usados)
+    produto = minerar_produto_campeao(titulos_ja_usados, canal["loja"])
     termo_url = produto["termo_busca"].strip().replace(" ", "+")
     link_destino = f"{canal['base_url']}{termo_url}"
 
