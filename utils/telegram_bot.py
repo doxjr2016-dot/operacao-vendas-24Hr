@@ -1,13 +1,13 @@
 import os
 import requests
 
-TOKEN = os.environ.get("TELEGRAM_TOKEN")
-CHAT_ID = os.environ.get("TELEGRAM_CHAT_ID")
-BASE_URL = f"https://telegram.org{TOKEN}"
+TOKEN = os.environ.get("TELEGRAM_TOKEN", "").strip()
+CHAT_ID = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
+BASE_URL = "https://telegram.org" + TOKEN
 
 def enviar_mensagem(texto: str):
     if not TOKEN or not CHAT_ID:
-        raise ValueError("TELEGRAM_TOKEN ou TELEGRAM_CHAT_ID não configurados.")
+        raise ValueError("TELEGRAM_TOKEN ou TELEGRAM_CHAT_ID nao configurados nos Secrets.")
     url = f"{BASE_URL}/sendMessage"
     payload = {
         "chat_id": CHAT_ID,
@@ -20,7 +20,7 @@ def enviar_mensagem(texto: str):
 
 def enviar_video_bruto(caminho_video: str, legenda: str = ""):
     if not os.path.exists(caminho_video):
-        raise FileNotFoundError(f"Arquivo não encontrado: {caminho_video}")
+        raise FileNotFoundError(f"Arquivo nao encontrado: {caminho_video}")
 
     url = f"{BASE_URL}/sendDocument"
     with open(caminho_video, "rb") as arquivo:
@@ -40,4 +40,3 @@ if __name__ == "__main__":
         "O <b>@Vendas_24hr_bot</b> está pronto para entregar seus vídeos aprovados em qualidade original."
     )
     print("Mensagem de teste enviada com sucesso!")
-
