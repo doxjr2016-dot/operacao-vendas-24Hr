@@ -51,7 +51,7 @@ def minerar_produto_campeao(titulos_existentes: list) -> dict:
     """
 
     resposta = client.models.generate_content(
-        model="gemini-2.5-flash",
+        model="gemini-3.5-flash-lite",
         contents=prompt,
         config=types.GenerateContentConfig(
             response_mime_type="application/json",
@@ -65,7 +65,6 @@ def executar_mineracao():
     proximo_num = len(vitrine) + 1
     codigo_str = f"{proximo_num:03d}"
 
-    # Rotacao segura entre Shopee, as 3 contas do Mercado Livre e Amazon
     canal = CANAIS_ROTACAO[(proximo_num - 1) % len(CANAIS_ROTACAO)]
     titulos_ja_usados = [item["titulo"] for item in vitrine]
 
@@ -79,7 +78,7 @@ def executar_mineracao():
         "loja": canal["loja"],
         "conta_afiliado": canal["conta"],
         "preco": produto["preco_estimado"],
-        "imagem": "https://placehold.co" + codigo_str,
+        "imagem": f"https://placehold.co{codigo_str}",
         "link": link_destino,
         "data": datetime.now().strftime("%d/%m/%Y")
     }
