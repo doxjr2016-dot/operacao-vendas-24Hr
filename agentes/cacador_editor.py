@@ -58,11 +58,12 @@ def produzir_video_viral(produto: dict, codigo_item: str) -> str:
         return None
 
     # 2. Gera narração persuasiva (Gancho + Benefício + CTA Vitrine)
-    roteiro_voz = (
+        roteiro_voz = (
         f"{produto['gancho_viral']} "
-        f"Esse é o {produto['titulo']}, um dos produtos mais procurados do momento. "
-        f"Quer garantir o seu com desconto? O link oficial está na bio, item número {codigo_item}!"
+        f"Esse é o {produto['titulo']}, um dos produtos mais desejados do momento. "
+        f"Quer garantir o seu com desconto? Clique no produto aqui embaixo ou acesse o link do perfil, item número {codigo_item}!"
     )
+
     asyncio.run(_gerar_locucao(roteiro_voz, audio_narracao))
 
     # 3. Edição FFmpeg: Formato 9:16 (1080x1920), espelhamento sutil, velocidade 1.03x e mixagem de áudio
