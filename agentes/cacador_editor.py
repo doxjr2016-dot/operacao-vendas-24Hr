@@ -5,11 +5,12 @@ import subprocess
 import requests
 import edge_tts
 from io import BytesIO
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image
 
 PASTA_TEMP = "temp_midia"
 PASTA_FOTOS_VITRINE = "docs/imagens"
 ELEVENLABS_KEY = os.environ.get("ELEVENLABS_API_KEY", "").strip()
+PIXABAY_KEY = os.environ.get("PIXABAY_API_KEY", "").strip()
 
 def limpar_texto_para_voz(texto: str) -> str:
     texto = re.sub(r"R\$\s*(\d+)[,.]00", r"\1 reais", texto)
@@ -54,93 +55,65 @@ def gerar_audio_humano(texto: str, caminho_audio: str):
             print(f"Aviso ElevenLabs: {e}")
     asyncio.run(_gerar_locucao_edge(texto_limpo, caminho_audio))
 
-def gerar_fotos_produto_rapidas(produto: dict, codigo_item: str) -> tuple:
-    """Gera 2 fotos comerciais realistas do produto em segundos via HTTP direto (sem travar)."""
+def buscar_videos_movimento_pixabay(produto: dict, codigo_item: str) -> tuple:
     os.makedirs(PASTA_TEMP, exist_ok=True)
     os.makedirs(PASTA_FOTOS_VITRINE, exist_ok=True)
-    imagens_salvas = []
+    videos_baixados = []
     caminho_relativo_vitrine = ""
 
-    termo = produto.get("termo_ingles", produto["titulo"])
-    prompts = [
-        f"commercial product photography of {termo}, studio lighting, clean white background, 4k",
-        f"lifestyle photo of {termo} on modern table, warm aesthetic lighting, realistic photo"
-    ]
+    if not PIXABAY_KEY:
+        return videos_baixados, caminho_relativo_vitrine
 
-    host_img = "image." + "pollinations" + ".ai"
-    for idx, p_texto in enumerate(prompts):
+    termo_en = produto.get("termo_ingles", "gadget")
+    host_pb = "pixabay" + ".com"
+    consultas = [termo_en, termo_en.split()[0], "technology gadget"]
+
+    for q in consultas:
+        if len(videos_baixados) >= 3:
+            break
         try:
-            p_enc = requests.utils.quote(p_texto)
-            url_foto = f"https://{host_img}/prompt/{p_enc}?width=768&height=768&nologo=true&seed={int(codigo_item)+idx}"
-            r = requests.get(url_foto, timeout=25)
-            if r.status_code == 200 and len(r.content) > 10_000:
-                img_pil = Image.open(BytesIO(r.content)).convert("RGB")
-                arq_temp = os.path.join(PASTA_TEMP, f"ia_prod_{idx}.jpg")
-                img_pil.save(arq_temp, "JPEG", quality=92)
-                imagens_salvas.append(arq_temp)
-
-                if idx == 0:
-                    nome_vitrine = f"item_{codigo_item}.jpg"
-                    arq_vitrine = os.path.join(PASTA_FOTOS_VITRINE, nome_vitrine)
-                    img_pil.resize((600, 600)).save(arq_vitrine, "JPEG", quality=88)
-                    caminho_relativo_vitrine = f"imagens/{nome_vitrine}"
+            q_enc = requests.utils.quote(q)
+            url_vid = f"https://{host_pb}/api/videos/?key={PIXABAY_KEY}&q={q_enc}&per_page=5&safesearch=true"
+            dados = requests.get(url_vid, timeout=12).json()
+            for hit in dados.get("hits", []):
+                if len(videos_baixados) >= 3:
+                    break
+                vid_url = hit.get("videos", {}).get("small", {}).get("url", "")
+                if vid_url:
+                    r = requests.get(vid_url, timeout=20)
+                    if r.status_code == 200 and len(r.content) > 50_000:
+                        arq_vid = os.path.join(PASTA_TEMP, f"mov_{len(videos_baixados)}.mp4")
+                        with open(arq_vid, "wb") as f:
+                            f.write(r.content)
+                        videos_baixados.append(arq_vid)
         except Exception as e:
-            print(f"Aviso foto ({idx}): {e}")
-
-    return imagens_salvas, caminho_relativo_vitrine
-
-def criar_slide_visual(caminho_saida: str, titulo: str, destaque: str, subtexto: str, cor_fundo: tuple, foto_produto_path: str = ""):
-    img = Image.new("RGB", (1080, 1920), color=cor_fundo)
-    draw = ImageDraw.Draw(img)
+            print(f"Aviso Pixabay Video ({q}): {e}")
 
     try:
-        fonte_grande = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 60)
-        fonte_media = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 46)
+        q_enc = requests.utils.quote(termo_en.split()[0])
+        url_img = f"https://{host_pb}/api/?key={PIXABAY_KEY}&q={q_enc}&image_type=photo&per_page=3&safesearch=true"
+        dados_img = requests.get(url_img, timeout=10).json()
+        hits_img = dados_img.get("hits", [])
+        if hits_img:
+            img_u = hits_img[0].get("webformatURL", "")
+            if img_u:
+                r_img = requests.get(img_u, timeout=10)
+                if r_img.status_code == 200:
+                    nome_vitrine = f"item_{codigo_item}.jpg"
+                    arq_vitrine = os.path.join(PASTA_FOTOS_VITRINE, nome_vitrine)
+                    Image.open(BytesIO(r_img.content)).convert("RGB").resize((600, 600)).save(arq_vitrine, "JPEG", quality=88)
+                    caminho_relativo_vitrine = f"imagens/{nome_vitrine}"
     except Exception:
-        fonte_grande = fonte_media = ImageFont.load_default()
+        pass
 
-    draw.rectangle([80, 150, 1000, 260], fill=(250, 204, 21))
-    draw.text((120, 175), destaque[:26], fill=(15, 23, 42), font=fonte_media)
-
-    y_texto = 420
-    if foto_produto_path and os.path.exists(foto_produto_path):
-        try:
-            foto = Image.open(foto_produto_path).convert("RGB")
-            foto = foto.resize((740, 740))
-            fx = (1080 - foto.width) // 2
-            fy = 320
-            draw.rounded_rectangle([fx - 16, fy - 16, fx + foto.width + 16, fy + foto.height + 16], radius=28, fill=(255, 255, 255))
-            img.paste(foto, (fx, fy))
-            y_texto = fy + foto.height + 55
-        except Exception as e:
-            print(f"Erro ao colar foto: {e}")
-
-    palavras = titulo.split()
-    linhas, linha_atual = [], ""
-    for p in palavras:
-        if len(linha_atual + " " + p) <= 22:
-            linha_atual = (linha_atual + " " + p).strip()
-        else:
-            linhas.append(linha_atual)
-            linha_atual = p
-    if linha_atual:
-        linhas.append(linha_atual)
-
-    for l in linhas[:3]:
-        draw.text((90, y_texto), l, fill=(255, 255, 255), font=fonte_grande)
-        y_texto += 76
-
-    draw.rounded_rectangle([110, 1530, 970, 1660], radius=30, fill=(37, 99, 235))
-    draw.text((170, 1565), subtexto[:28], fill=(255, 255, 255), font=fonte_media)
-
-    img.save(caminho_saida, "JPEG", quality=92)
+    return videos_baixados, caminho_relativo_vitrine
 
 def produzir_video_viral(produto: dict, codigo_item: str) -> tuple:
     os.makedirs(PASTA_TEMP, exist_ok=True)
     audio_narracao = os.path.join(PASTA_TEMP, f"voz_{codigo_item}.mp3")
     video_final = os.path.join(PASTA_TEMP, f"pronto_{codigo_item}.mp4")
 
-    fotos_reais, foto_vitrine = gerar_fotos_produto_rapidas(produto, codigo_item)
+    videos_mov, foto_vitrine = buscar_videos_movimento_pixabay(produto, codigo_item)
 
     roteiro_voz = (
         f"{produto['gancho_viral']}. "
@@ -149,36 +122,36 @@ def produzir_video_viral(produto: dict, codigo_item: str) -> tuple:
     )
     gerar_audio_humano(roteiro_voz, audio_narracao)
 
-    slides_info = [
-        ("ACHADINHO VIRAL 🔥", produto["titulo"], f"ITEM #{codigo_item} NA BIO 👇", (15, 23, 42)),
-        ("SUPER OFERTA ⚡", f"Por apenas {produto['preco_estimado']}", "CLIQUE NO LINK ABAIXO", (30, 41, 59)),
-        ("MAIS VENDIDO ⭐", produto["titulo"], f"GARANTA O ITEM #{codigo_item}", (23, 37, 84)),
-        ("CORRE QUE ACABA ⏳", f"Apenas {produto['preco_estimado']}", f"LINK NA BIO • #{codigo_item}", (15, 23, 42))
-    ]
-
     clipes = []
-    filtro_limpo = "scale=1080:1920,eq=contrast=1.04:saturation=1.10"
-    for i, (destaque, tit, sub, cor) in enumerate(slides_info):
-        slide_img = os.path.join(PASTA_TEMP, f"slide_final_{i}.jpg")
-        foto_para_colar = fotos_reais[i % len(fotos_reais)] if fotos_reais else ""
-        criar_slide_visual(slide_img, tit, destaque, sub, cor, foto_para_colar)
+    filtro_vertical = "scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,eq=contrast=1.06:saturation=1.15"
 
-        clipe_path = os.path.join(PASTA_TEMP, f"clipe_{i}.mp4")
-        try:
-            subprocess.run(["ffmpeg", "-y", "-loop", "1", "-i", slide_img, "-vf", filtro_limpo, "-t", "5", "-r", "30", "-c:v", "libx264", "-pix_fmt", "yuv420p", clipe_path], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-            if os.path.exists(clipe_path):
-                clipes.append(clipe_path)
-        except Exception:
-            continue
+    if videos_mov:
+        for i, v_in in enumerate(videos_mov):
+            clipe_path = os.path.join(PASTA_TEMP, f"clipe_v_{i}.mp4")
+            try:
+                subprocess.run([
+                    "ffmpeg", "-y", "-i", v_in,
+                    "-vf", filtro_vertical, "-t", "5", "-r", "30", "-an",
+                    "-c:v", "libx264", "-pix_fmt", "yuv420p", clipe_path
+                ], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                if os.path.exists(clipe_path):
+                    clipes.append(clipe_path)
+            except Exception:
+                continue
 
     if not clipes:
         return None, foto_vitrine
 
     lista_txt = os.path.join(PASTA_TEMP, "lista_clipes.txt")
     with open(lista_txt, "w", encoding="utf-8") as f:
-        for c in clipes:
+        for c in (clipes * 2):
             f.write(f"file '{os.path.abspath(c)}'\n")
 
-    subprocess.run(["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", lista_txt, "-i", audio_narracao, "-c:v", "libx264", "-preset", "fast", "-crf", "22", "-c:a", "aac", "-b:a", "128k", "-shortest", video_final], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    caminho_ok = video_final if os.path.exists(video_final) and os.path.getsize(video_final) > 30_000 else None
+    subprocess.run([
+        "ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", lista_txt,
+        "-i", audio_narracao, "-c:v", "libx264", "-preset", "fast", "-crf", "22",
+        "-c:a", "aac", "-b:a", "128k", "-shortest", video_final
+    ], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+    caminho_ok = video_final if os.path.exists(video_final) and os.path.getsize(video_final) > 50_000 else None
     return caminho_ok, foto_vitrine
