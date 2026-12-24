@@ -15,7 +15,8 @@ def gerar_audio_humano(texto: str, caminho_audio: str):
     if ELEVENLABS_KEY:
         try:
             voice_id = "21m00Tcm4TlvDq8ikWAM"
-            url = f"https://elevenlabs.io{voice_id}"
+            host_el = "api." + "elevenlabs" + ".io"
+            url = f"https://{host_el}/v1/text-to-speech/{voice_id}"
             headers = {"xi-api-key": ELEVENLABS_KEY, "Content-Type": "application/json"}
             payload = {
                 "text": texto,
@@ -40,7 +41,8 @@ def buscar_fotos_reais_api(termo_busca: str, qtd: int = 4) -> tuple:
     # Fonte 1: API Oficial Mercado Livre
     try:
         termo_q = requests.utils.quote(termo_busca)
-        url_api = f"https://mercadolibre.com{termo_q}&limit=8"
+        host_ml = "api." + "mercadolibre" + ".com"
+        url_api = f"https://{host_ml}/sites/MLB/search?q={termo_q}&limit=8"
         resp = requests.get(url_api, headers=headers, timeout=15).json()
         for item in resp.get("results", []):
             if len(imagens_salvas) >= qtd:
@@ -63,11 +65,12 @@ def buscar_fotos_reais_api(termo_busca: str, qtd: int = 4) -> tuple:
     except Exception as e:
         print(f"Aviso ML API: {e}")
 
-    # Fonte 2 (Reserva): Busca Wikimedia Commons API
+    # Fonte 2 (Reserva): API Wikimedia Commons
     if len(imagens_salvas) < 2:
         try:
             termo_en = requests.utils.quote(termo_busca.split()[0])
-            url_wiki = f"https://wikimedia.org{termo_en}&gsrnamespace=6&gsrlimit=5&prop=imageinfo&iiprop=url&format=json"
+            host_wk = "commons." + "wikimedia" + ".org"
+            url_wiki = f"https://{host_wk}/w/api.php?action=query&generator=search&gsrsearch={termo_en}&gsrnamespace=6&gsrlimit=5&prop=imageinfo&iiprop=url&format=json"
             w_resp = requests.get(url_wiki, headers=headers, timeout=10).json()
             pages = w_resp.get("query", {}).get("pages", {})
             for p in pages.values():
