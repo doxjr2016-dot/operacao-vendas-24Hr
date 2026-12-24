@@ -1,5 +1,15 @@
 [
   {
+    "codigo": "025",
+    "titulo": "Luminária de Tomada Astronauta Projetor de Galáxia",
+    "loja": "Amazon",
+    "conta_afiliado": "Associados",
+    "preco": "R$ 69,90",
+    "imagem": "imagens/item_025.jpg",
+    "link": "https://amazon.com.brprojetor+galaxia+astronauta+tomada",
+    "data": "24/12/2026"
+  },
+  {
     "codigo": "024",
     "titulo": "Mini Mop Portátil Dobrável Auto-Espremedor",
     "loja": "Mercado Livre",
