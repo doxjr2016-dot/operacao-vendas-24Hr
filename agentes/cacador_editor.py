@@ -62,11 +62,9 @@ def criar_slide_visual(caminho_saida: str, titulo: str, destaque: str, subtexto:
     except Exception:
         fonte_grande = fonte_media = ImageFont.load_default()
 
-    # Faixa superior
     draw.rectangle([80, 180, 1000, 290], fill=(250, 204, 21))
     draw.text((120, 205), destaque[:26], fill=(15, 23, 42), font=fonte_media)
 
-    # Se houver foto real do produto, cola no centro com borda branca elegante
     y_texto = 420
     if foto_produto_path and os.path.exists(foto_produto_path):
         try:
@@ -95,7 +93,6 @@ def criar_slide_visual(caminho_saida: str, titulo: str, destaque: str, subtexto:
         draw.text((90, y_texto), l, fill=(255, 255, 255), font=fonte_grande)
         y_texto += 80
 
-    # Botao visual na base
     draw.rounded_rectangle([110, 1520, 970, 1650], radius=30, fill=(37, 99, 235))
     draw.text((170, 1555), subtexto[:28], fill=(255, 255, 255), font=fonte_media)
 
@@ -107,7 +104,6 @@ def buscar_fotos_reais_api(produto: dict, qtd: int = 4) -> tuple:
     url_foto_vitrine = ""
     headers_wiki = {"User-Agent": "OperacaoVendasBot/1.0 (https://github.com; contato@vendas24h.local)"}
 
-    # Busca na Wikimedia Commons usando o termo em ingles gerado pelo Espiao
     termo_en = produto.get("termo_ingles", produto.get("termo_busca", "gadget"))
     try:
         termo_q = requests.utils.quote(termo_en)
@@ -146,11 +142,10 @@ def produzir_video_viral(produto: dict, codigo_item: str) -> tuple:
     roteiro_voz = (
         f"{produto['gancho_viral']}. "
         f"Esse é o {produto['titulo']}, por apenas {produto['preco_estimado']}. "
-        f"Clique aqui embaixo ou no link da bio, item {codigo_item}."
+        f"Clique aqui embaixo ou acesse o link do perfil para garantir o seu com desconto!"
     )
     gerar_audio_humano(roteiro_voz, audio_narracao)
 
-    # Monta 4 slides profissionais (embutindo as fotos reais encontradas dentro dos cards!)
     slides_info = [
         ("ACHADINHO VIRAL 🔥", produto["titulo"], f"ITEM #{codigo_item} NA BIO 👇", (15, 23, 42)),
         ("SUPER OFERTA ⚡", f"Por apenas {produto['preco_estimado']}", "CLIQUE NO LINK ABAIXO", (30, 41, 59)),
@@ -167,7 +162,6 @@ def produzir_video_viral(produto: dict, codigo_item: str) -> tuple:
 
         clipe_path = os.path.join(PASTA_TEMP, f"clipe_{i}.mp4")
         try:
-            # Cada clipe dura 5s (total 20s) para o audio nunca ser cortado antes do fim!
             subprocess.run(["ffmpeg", "-y", "-loop", "1", "-i", slide_img, "-vf", filtro_limpo, "-t", "5", "-r", "30", "-c:v", "libx264", "-pix_fmt", "yuv420p", clipe_path], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             if os.path.exists(clipe_path):
                 clipes.append(clipe_path)
