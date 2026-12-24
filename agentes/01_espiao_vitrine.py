@@ -36,7 +36,6 @@ def salvar_vitrine(lista):
 def minerar_produto_campeao(titulos_existentes: list, loja_atual: str) -> dict:
     if not API_KEY:
         raise ValueError("GEMINI_API_KEY nao configurada nos Secrets.")
-
     client = genai.Client(api_key=API_KEY)
     prompt = f"""
     Você é um Agente Espião de E-commerce especialista em produtos virais de compra por impulso no Brasil.
@@ -53,26 +52,20 @@ def minerar_produto_campeao(titulos_existentes: list, loja_atual: str) -> dict:
       "copy_legenda": "Legenda curta persuasiva com hashtags e chamada para o produto abaixo ou link na bio"
     }}
     """
-
     modelos = ["gemini-3.5-flash-lite", "gemini-2.5-flash-lite", "gemini-2.0-flash"]
     ultimo_erro = None
-
     for modelo in modelos:
-        for tentativa in range(2):
+        for _ in range(2):
             try:
                 resposta = client.models.generate_content(
                     model=modelo,
                     contents=prompt,
-                    config=types.GenerateContentConfig(
-                        response_mime_type="application/json",
-                        temperature=0.7
-                    )
+                    config=types.GenerateContentConfig(response_mime_type="application/json", temperature=0.7)
                 )
                 return json.loads(resposta.text)
             except Exception as e:
                 ultimo_erro = e
                 time.sleep(5)
-
     raise ultimo_erro
 
 def executar_esteira_completa():
@@ -87,20 +80,21 @@ def executar_esteira_completa():
     termo_url = produto["termo_busca"].strip().replace(" ", "+")
     link_destino = f"{canal['base_url']}{termo_url}"
 
+    caminho_video, foto_capa = produzir_video_viral(produto, codigo_str)
+    imagem_final = foto_capa if foto_capa else f"https://placehold.co{codigo_str}"
+
     novo_item = {
         "codigo": codigo_str,
         "titulo": produto["titulo"],
         "loja": canal["loja"],
         "conta_afiliado": canal["conta"],
         "preco": produto["preco_estimado"],
-        "imagem": f"https://placehold.co{codigo_str}",
+        "imagem": imagem_final,
         "link": link_destino,
         "data": datetime.now().strftime("%d/%m/%Y")
     }
     vitrine.insert(0, novo_item)
     salvar_vitrine(vitrine)
-
-    caminho_video = produzir_video_viral(produto, codigo_str)
 
     if caminho_video and os.path.exists(caminho_video):
         try:
