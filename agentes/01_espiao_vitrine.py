@@ -13,14 +13,14 @@ from agentes.analitico_qa import auditar_video
 
 API_KEY = os.environ.get("GEMINI_API_KEY", "").strip()
 CAMINHO_VITRINE = "docs/produtos.json"
-LINK_VITRINE_PUBLICA = "https://github.io"
+LINK_VITRINE_PUBLICA = "".join(["https://", "doxjr2016-dot.github.io", "/operacao-vendas-24Hr/"])
 
 CANAIS_ROTACAO = [
-    {"loja": "Shopee", "conta": "Principal", "base_url": "https://shopee.com.br"},
-    {"loja": "Mercado Livre", "conta": "Conta 1 (Pessoal)", "base_url": "https://mercadolivre.com.br"},
-    {"loja": "Mercado Livre", "conta": "Conta 2 (Noiva)", "base_url": "https://mercadolivre.com.br"},
-    {"loja": "Mercado Livre", "conta": "Conta 3 (Empresa)", "base_url": "https://mercadolivre.com.br"},
-    {"loja": "Amazon", "conta": "Associados", "base_url": "https://amazon.com.br"}
+    {"loja": "Shopee", "conta": "Principal", "base_url": "".join(["https://", "shopee.com.br", "/search?keyword="])},
+    {"loja": "Mercado Livre", "conta": "Conta 1 (Pessoal)", "base_url": "".join(["https://", "https://mercadolivre.com.br", "/"])},
+    {"loja": "Mercado Livre", "conta": "Conta 2 (Noiva)", "base_url": "".join(["https://", "https://mercadolivre.com.br", "/"])},
+    {"loja": "Mercado Livre", "conta": "Conta 3 (Empresa)", "base_url": "".join(["https://", "https://mercadolivre.com.br", "/"])},
+    {"loja": "Amazon", "conta": "Associados", "base_url": "".join(["https://", "https://amazon.com.br", "/s?k="])}
 ]
 
 def carregar_vitrine():
@@ -81,7 +81,7 @@ def executar_esteira_completa():
     link_destino = f"{canal['base_url']}{termo_url}"
 
     caminho_video, foto_capa = produzir_video_viral(produto, codigo_str)
-    imagem_final = foto_capa if foto_capa else f"https://placehold.co{codigo_str}"
+    imagem_final = foto_capa if foto_capa else "".join(["https://", "placehold.co", f"/500x500/1e293b/38bdf8?text=Item+%23{codigo_str}"])
 
     novo_item = {
         "codigo": codigo_str,
