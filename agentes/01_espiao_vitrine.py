@@ -53,10 +53,10 @@ def minerar_produto_campeao(titulos_existentes: list, loja_atual: str) -> dict:
       "copy_legenda": "Legenda curta persuasiva com hashtags e chamada para o produto abaixo ou link na bio"
     }}
     """
-    modelos = ["gemini-3.5-flash-lite", "gemini-2.5-flash-lite", "gemini-2.0-flash"]
+    modelos = ["gemini-3.8-flash", "gemini-3.5-flash-lite"]
     ultimo_erro = None
     for modelo in modelos:
-        for _ in range(2):
+        for _ in range(3):
             try:
                 resposta = client.models.generate_content(
                     model=modelo,
@@ -66,7 +66,7 @@ def minerar_produto_campeao(titulos_existentes: list, loja_atual: str) -> dict:
                 return json.loads(resposta.text)
             except Exception as e:
                 ultimo_erro = e
-                time.sleep(5)
+                time.sleep(8)
     raise ultimo_erro
 
 def executar_esteira_completa():
