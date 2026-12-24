@@ -15,7 +15,7 @@ def gerar_audio_humano(texto: str, caminho_audio: str):
     if ELEVENLABS_KEY:
         try:
             voice_id = "21m00Tcm4TlvDq8ikWAM"
-            url = f"https://elevenlabs.io{voice_id}"
+            url = "".join(["https://api.", "elevenlabs.io", "/v1/text-to-speech/", voice_id])
             headers = {"xi-api-key": ELEVENLABS_KEY, "Content-Type": "application/json"}
             payload = {
                 "text": texto,
@@ -37,7 +37,7 @@ def buscar_fotos_reais_api(termo_busca: str, qtd: int = 4) -> tuple:
     url_foto_vitrine = ""
     try:
         termo_q = requests.utils.quote(termo_busca)
-        url_api = f"https://mercadolibre.com{termo_q}&limit=8"
+        url_api = "".join(["https://api.", "mercadolibre.com", "/sites/MLB/search?q=", termo_q, "&limit=8"])
         resp = requests.get(url_api, timeout=15).json()
         for item in resp.get("results", []):
             if len(imagens_salvas) >= qtd:
