@@ -4,10 +4,14 @@ import asyncio
 import subprocess
 import requests
 import edge_tts
+from io import BytesIO
 from PIL import Image, ImageDraw, ImageFont
+from google import genai
+from google.genai import types
 
 PASTA_TEMP = "temp_midia"
 ELEVENLABS_KEY = os.environ.get("ELEVENLABS_API_KEY", "").strip()
+GEMINI_KEY = os.environ.get("GEMINI_API_KEY", "").strip()
 
 def limpar_texto_para_voz(texto: str) -> str:
     texto = re.sub(r"R\$\s*(\d+)[,.]00", r"\1 reais", texto)
@@ -20,7 +24,7 @@ def limpar_texto_para_voz(texto: str) -> str:
         "Bluetooth": "blútúf",
         "3D": "três dê",
         "HD": "agá dê",
-        "#": "número "
+        "#": ""
     }
     for k, v in substituicoes.items():
         texto = re.sub(re.escape(k), v, texto, flags=re.IGNORECASE)
@@ -52,31 +56,62 @@ def gerar_audio_humano(texto: str, caminho_audio: str):
             print(f"Aviso ElevenLabs: {e}")
     asyncio.run(_gerar_locucao_edge(texto_limpo, caminho_audio))
 
+def gerar_fotos_produto_ia(produto: dict) -> list:
+    """Gera fotos comerciais realistas do produto usando a API do Gemini (sem bloqueio de IP)."""
+    os.makedirs(PASTA_TEMP, exist_ok=True)
+    imagens_salvas = []
+    if not GEMINI_KEY:
+        return imagens_salvas
+
+    client = genai.Client(api_key=GEMINI_KEY)
+    termo = produto.get("termo_ingles", produto["titulo"])
+    angulos = [
+        f"Commercial studio product photography of {termo}, clean modern background, bright lighting, high detail, 4k",
+        f"Lifestyle close-up photo of {termo} being used in a modern home, aesthetic lighting, realistic photography"
+    ]
+
+    for idx, prompt_img in enumerate(angulos):
+        try:
+            resp = client.models.generate_images(
+                model="imagen-3.0-generate-002",
+                prompt=prompt_img,
+                config=types.GenerateImagesConfig(number_of_images=1, aspect_ratio="1:1")
+            )
+            for gen_img in resp.generated_images:
+                img_pil = Image.open(BytesIO(gen_img.image.image_bytes)).convert("RGB")
+                arq = os.path.join(PASTA_TEMP, f"ia_prod_{idx}.jpg")
+                img_pil.save(arq, "JPEG", quality=92)
+                imagens_salvas.append(arq)
+        except Exception as e:
+            print(f"Aviso Imagen ({idx}): {e}")
+
+    return imagens_salvas
+
 def criar_slide_visual(caminho_saida: str, titulo: str, destaque: str, subtexto: str, cor_fundo: tuple, foto_produto_path: str = ""):
     img = Image.new("RGB", (1080, 1920), color=cor_fundo)
     draw = ImageDraw.Draw(img)
 
     try:
-        fonte_grande = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 64)
-        fonte_media = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 48)
+        fonte_grande = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 62)
+        fonte_media = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 46)
     except Exception:
         fonte_grande = fonte_media = ImageFont.load_default()
 
-    draw.rectangle([80, 180, 1000, 290], fill=(250, 204, 21))
-    draw.text((120, 205), destaque[:26], fill=(15, 23, 42), font=fonte_media)
+    draw.rectangle([80, 160, 1000, 270], fill=(250, 204, 21))
+    draw.text((120, 185), destaque[:26], fill=(15, 23, 42), font=fonte_media)
 
     y_texto = 420
     if foto_produto_path and os.path.exists(foto_produto_path):
         try:
             foto = Image.open(foto_produto_path).convert("RGB")
-            foto.thumbnail((720, 720))
+            foto = foto.resize((740, 740))
             fx = (1080 - foto.width) // 2
-            fy = 360
-            draw.rounded_rectangle([fx - 14, fy - 14, fx + foto.width + 14, fy + foto.height + 14], radius=24, fill=(255, 255, 255))
+            fy = 330
+            draw.rounded_rectangle([fx - 16, fy - 16, fx + foto.width + 16, fy + foto.height + 16], radius=28, fill=(255, 255, 255))
             img.paste(foto, (fx, fy))
-            y_texto = fy + foto.height + 60
-        except Exception:
-            pass
+            y_texto = fy + foto.height + 55
+        except Exception as e:
+            print(f"Erro ao colar foto: {e}")
 
     palavras = titulo.split()
     linhas, linha_atual = [], ""
@@ -91,53 +126,19 @@ def criar_slide_visual(caminho_saida: str, titulo: str, destaque: str, subtexto:
 
     for l in linhas[:3]:
         draw.text((90, y_texto), l, fill=(255, 255, 255), font=fonte_grande)
-        y_texto += 80
+        y_texto += 78
 
     draw.rounded_rectangle([110, 1520, 970, 1650], radius=30, fill=(37, 99, 235))
     draw.text((170, 1555), subtexto[:28], fill=(255, 255, 255), font=fonte_media)
 
     img.save(caminho_saida, "JPEG", quality=92)
 
-def buscar_fotos_reais_api(produto: dict, qtd: int = 4) -> tuple:
-    os.makedirs(PASTA_TEMP, exist_ok=True)
-    imagens_salvas = []
-    url_foto_vitrine = ""
-    headers_wiki = {"User-Agent": "OperacaoVendasBot/1.0 (https://github.com; contato@vendas24h.local)"}
-
-    termo_en = produto.get("termo_ingles", produto.get("termo_busca", "gadget"))
-    try:
-        termo_q = requests.utils.quote(termo_en)
-        host_wk = "commons." + "wikimedia" + ".org"
-        url_wiki = f"https://{host_wk}/w/api.php?action=query&generator=search&gsrsearch={termo_q}&gsrnamespace=6&gsrlimit=10&prop=imageinfo&iiprop=url&format=json"
-        w_resp = requests.get(url_wiki, headers=headers_wiki, timeout=12).json()
-        pages = w_resp.get("query", {}).get("pages", {})
-        for p in pages.values():
-            if len(imagens_salvas) >= qtd:
-                break
-            u = p.get("imageinfo", [{}])[0].get("url", "")
-            if u.lower().endswith((".jpg", ".jpeg", ".png")):
-                try:
-                    r = requests.get(u, headers=headers_wiki, timeout=10)
-                    if r.status_code == 200 and len(r.content) > 10_000:
-                        arq = os.path.join(PASTA_TEMP, f"foto_{len(imagens_salvas)}.jpg")
-                        with open(arq, "wb") as f:
-                            f.write(r.content)
-                        imagens_salvas.append(arq)
-                        if not url_foto_vitrine:
-                            url_foto_vitrine = u
-                except Exception:
-                    continue
-    except Exception as e:
-        print(f"Aviso Wiki: {e}")
-
-    return imagens_salvas, url_foto_vitrine
-
 def produzir_video_viral(produto: dict, codigo_item: str) -> tuple:
     os.makedirs(PASTA_TEMP, exist_ok=True)
     audio_narracao = os.path.join(PASTA_TEMP, f"voz_{codigo_item}.mp3")
     video_final = os.path.join(PASTA_TEMP, f"pronto_{codigo_item}.mp4")
 
-    fotos_reais, foto_capa = buscar_fotos_reais_api(produto, qtd=4)
+    fotos_reais = gerar_fotos_produto_ia(produto)
 
     roteiro_voz = (
         f"{produto['gancho_viral']}. "
@@ -169,7 +170,7 @@ def produzir_video_viral(produto: dict, codigo_item: str) -> tuple:
             continue
 
     if not clipes:
-        return None, foto_capa
+        return None, ""
 
     lista_txt = os.path.join(PASTA_TEMP, "lista_clipes.txt")
     with open(lista_txt, "w", encoding="utf-8") as f:
@@ -178,4 +179,4 @@ def produzir_video_viral(produto: dict, codigo_item: str) -> tuple:
 
     subprocess.run(["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", lista_txt, "-i", audio_narracao, "-c:v", "libx264", "-preset", "fast", "-crf", "22", "-c:a", "aac", "-b:a", "128k", "-shortest", video_final], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     caminho_ok = video_final if os.path.exists(video_final) and os.path.getsize(video_final) > 30_000 else None
-    return caminho_ok, foto_capa
+    return caminho_ok, ""
