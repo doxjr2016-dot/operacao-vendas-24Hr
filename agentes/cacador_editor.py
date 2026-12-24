@@ -1,96 +1,84 @@
 import os
-import re
-import json
 import asyncio
 import subprocess
 import requests
 import edge_tts
 
 PASTA_TEMP = "temp_midia"
+ELEVENLABS_KEY = os.environ.get("ELEVENLABS_API_KEY", "").strip()
 
-async def _gerar_locucao(texto: str, caminho_audio: str):
-    comunicador = edge_tts.Communicate(texto, voice="pt-BR-ThalitaNeural", rate="+15%")
+async def _gerar_locucao_edge(texto: str, caminho_audio: str):
+    comunicador = edge_tts.Communicate(texto, voice="pt-BR-FranciscaNeural", rate="+2%", pitch="-2Hz")
     await comunicador.save(caminho_audio)
 
-def buscar_imagens_produto(termo_busca: str, qtd: int = 4) -> list:
-    os.makedirs(PASTA_TEMP, exist_ok=True)
-    headers = {
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36",
-        "Accept-Language": "pt-BR,pt;q=0.9,en;q=0.8"
-    }
-    imagens_salvas = []
-    termo_q = requests.utils.quote(termo_busca)
+def gerar_audio_humano(texto: str, caminho_audio: str):
+    if ELEVENLABS_KEY:
+        try:
+            voice_id = "21m00Tcm4TlvDq8ikWAM"
+            url = f"https://elevenlabs.io{voice_id}"
+            headers = {"xi-api-key": ELEVENLABS_KEY, "Content-Type": "application/json"}
+            payload = {
+                "text": texto,
+                "model_id": "eleven_multilingual_v2",
+                "voice_settings": {"stability": 0.45, "similarity_boost": 0.78, "style": 0.35}
+            }
+            r = requests.post(url, json=payload, headers=headers, timeout=30)
+            if r.status_code == 200 and len(r.content) > 5_000:
+                with open(caminho_audio, "wb") as f:
+                    f.write(r.content)
+                return
+        except Exception as e:
+            print(f"Aviso ElevenLabs: {e}")
+    asyncio.run(_gerar_locucao_edge(texto, caminho_audio))
 
-    # Fonte 1: Busca de imagens via Bing Images
+def buscar_fotos_reais_api(termo_busca: str, qtd: int = 4) -> tuple:
+    os.makedirs(PASTA_TEMP, exist_ok=True)
+    imagens_salvas = []
+    url_foto_vitrine = ""
     try:
-        dominio_bing = "https://bing.com"
-        caminho_bing = "/images/search?q="
-        url_bing = f"https://{dominio_bing}{caminho_bing}{termo_q}&first=1"
-        html = requests.get(url_bing, headers=headers, timeout=15).text
-        urls = re.findall(r'murl&quot;:&quot;(https?://[^&]+?\.(?:jpg|jpeg|png))&quot;', html)
-        for u in urls:
+        termo_q = requests.utils.quote(termo_busca)
+        url_api = f"https://mercadolibre.com{termo_q}&limit=8"
+        resp = requests.get(url_api, timeout=15).json()
+        for item in resp.get("results", []):
             if len(imagens_salvas) >= qtd:
                 break
+            thumb = item.get("thumbnail", "")
+            if not thumb:
+                continue
+            foto_hd = thumb.replace("-I.jpg", "-O.jpg").replace("http://", "https://")
             try:
-                r = requests.get(u, headers=headers, timeout=8)
-                if r.status_code == 200 and len(r.content) > 12_000:
-                    arq = os.path.join(PASTA_TEMP, f"img_{len(imagens_salvas)}.jpg")
+                img_resp = requests.get(foto_hd, timeout=10)
+                if img_resp.status_code == 200 and len(img_resp.content) > 10_000:
+                    arq = os.path.join(PASTA_TEMP, f"prod_{len(imagens_salvas)}.jpg")
                     with open(arq, "wb") as f:
-                        f.write(r.content)
+                        f.write(img_resp.content)
                     imagens_salvas.append(arq)
+                    if not url_foto_vitrine:
+                        url_foto_vitrine = foto_hd
             except Exception:
                 continue
     except Exception as e:
-        print(f"Aviso Bing: {e}")
+        print(f"Erro API fotos: {e}")
 
-    # Fonte 2 (Reserva): Busca via DuckDuckGo Images
-    if len(imagens_salvas) < 2:
-        try:
-            dominio_ddg = "duckduckgo.com"
-            r_token = requests.get(f"https://{dominio_ddg}/?q={termo_q}&iax=images&ia=images", headers=headers, timeout=10).text
-            vqd_match = re.search(r'vqd=[\'"]([^\'"]+)[\'"]', r_token)
-            if vqd_match:
-                vqd = vqd_match.group(1)
-                api_ddg = f"https://{dominio_ddg}/i.js?l=br-pt&o=json&q={termo_q}&vqd={vqd}&f=,,,&p=1"
-                dados = requests.get(api_ddg, headers=headers, timeout=10).json()
-                for item in dados.get("results", []):
-                    if len(imagens_salvas) >= qtd:
-                        break
-                    img_u = item.get("image")
-                    if img_u:
-                        try:
-                            r = requests.get(img_u, headers=headers, timeout=8)
-                            if r.status_code == 200 and len(r.content) > 12_000:
-                                arq = os.path.join(PASTA_TEMP, f"ddg_{len(imagens_salvas)}.jpg")
-                                with open(arq, "wb") as f:
-                                    f.write(r.content)
-                                imagens_salvas.append(arq)
-                        except Exception:
-                            continue
-        except Exception as e:
-            print(f"Aviso DDG: {e}")
-
-    # Fallback final caso ambas bloqueiem
     while len(imagens_salvas) < 3:
         idx = len(imagens_salvas)
-        arq = os.path.join(PASTA_TEMP, f"card_{idx}.jpg")
+        arq = os.path.join(PASTA_TEMP, f"bg_{idx}.jpg")
         cor = ["0f172a", "1e293b", "172554"][idx % 3]
         subprocess.run(["ffmpeg", "-y", "-f", "lavfi", "-i", f"color=c=0x{cor}:s=1080x1920:d=1", "-frames:v", "1", arq], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         imagens_salvas.append(arq)
+    return imagens_salvas, url_foto_vitrine
 
-    return imagens_salvas
-
-def produzir_video_viral(produto: dict, codigo_item: str) -> str:
+def produzir_video_viral(produto: dict, codigo_item: str) -> tuple:
     os.makedirs(PASTA_TEMP, exist_ok=True)
     audio_narracao = os.path.join(PASTA_TEMP, f"voz_{codigo_item}.mp3")
     video_final = os.path.join(PASTA_TEMP, f"pronto_{codigo_item}.mp4")
-    imagens = buscar_imagens_produto(produto["titulo"], qtd=4)
-    roteiro_voz = f"{produto['gancho_viral']} Esse é o {produto['titulo']}, um dos produtos mais desejados do momento. Quer garantir o seu com desconto? Clique no produto aqui embaixo ou acesse o link do perfil, item número {codigo_item}!"
-    asyncio.run(_gerar_locucao(roteiro_voz, audio_narracao))
+    imagens, foto_capa = buscar_fotos_reais_api(produto["titulo"], qtd=4)
+    roteiro_voz = f"{produto['gancho_viral']}... Olha só esse {produto['titulo']}, está fazendo o maior sucesso agora. Quer garantir o seu com desconto? É só clicar no produto aqui embaixo, ou acessar o link do perfil e procurar pelo número {codigo_item}."
+    gerar_audio_humano(roteiro_voz, audio_narracao)
     clipes = []
     for i, img in enumerate(imagens):
         clipe_path = os.path.join(PASTA_TEMP, f"clipe_{i}.mp4")
-        filtro = "scale=1200:2133:force_original_aspect_ratio=increase,crop=1200:2133,zoompan=z='min(zoom+0.002,1.15)':d=90:x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s=1080x1920:fps=30,eq=contrast=1.06:saturation=1.15"
+        filtro = "[0:v]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,boxblur=25:5[bg];[0:v]scale=960:960:force_original_aspect_ratio=decrease[fg];[bg][fg]overlay=(W-w)/2:(H-h)/2,zoompan=z='min(zoom+0.0015,1.10)':d=90:x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s=1080x1920:fps=30"
         try:
             subprocess.run(["ffmpeg", "-y", "-loop", "1", "-i", img, "-vf", filtro, "-t", "3", "-c:v", "libx264", "-pix_fmt", "yuv420p", clipe_path], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             if os.path.exists(clipe_path):
@@ -98,10 +86,11 @@ def produzir_video_viral(produto: dict, codigo_item: str) -> str:
         except Exception:
             continue
     if not clipes:
-        return None
+        return None, foto_capa
     lista_txt = os.path.join(PASTA_TEMP, "lista_clipes.txt")
     with open(lista_txt, "w", encoding="utf-8") as f:
         for c in clipes:
             f.write(f"file '{os.path.abspath(c)}'\n")
     subprocess.run(["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", lista_txt, "-i", audio_narracao, "-c:v", "libx264", "-preset", "fast", "-crf", "22", "-c:a", "aac", "-b:a", "128k", "-shortest", video_final], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    return video_final if os.path.exists(video_final) and os.path.getsize(video_final) > 50_000 else None
+    caminho_ok = video_final if os.path.exists(video_final) and os.path.getsize(video_final) > 50_000 else None
+    return caminho_ok, foto_capa
