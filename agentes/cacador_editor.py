@@ -35,7 +35,7 @@ def buscar_fotos_reais_api(termo_busca: str, qtd: int = 4) -> tuple:
     os.makedirs(PASTA_TEMP, exist_ok=True)
     imagens_salvas = []
     url_foto_vitrine = ""
-    headers = {"User-Agent": "Mozilla/5.0"}
+    headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"}
 
     # Fonte 1: API Oficial Mercado Livre
     try:
